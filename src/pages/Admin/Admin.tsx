@@ -2,7 +2,7 @@ import { useAdminData } from '../../hooks/useAdminData';
 import {
     Calendar, Plus, Trash2, LogOut, Lock, CheckCircle2,
     AlertCircle, CalendarDays, Edit3, BookOpen, User, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RefreshCw,
-    MessageSquare, Quote, Eye, EyeOff, Check, Info, Music, Megaphone, Link2, Image, ClipboardCheck
+    MessageSquare, Quote, Eye, EyeOff, Check, Info, Music, Megaphone, Link2, Image, ClipboardCheck, Download
 } from "lucide-react";
 import LoginForm from './LoginForm';
 import AttendanceTab from './AttendanceTab';
@@ -11,6 +11,21 @@ import React, { useState, useEffect } from 'react';
 import { db } from '../../firebase';
 import { doc, getDoc, setDoc, collection, addDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { buildExpiryDate, isExpired } from '../../utils/expiryDate';
+
+// 섬기는 사람들 사진 다운로드 (data URL / 일반 URL 모두 지원)
+const downloadImage = async (url: string, baseName: string) => {
+    const blob = await (await fetch(url)).blob();
+    const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const safeName = baseName.replace(/[\\/:*?"<>|]/g, '').trim() || 'photo';
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = `${safeName}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+};
 
 // 🔴 이미지를 Firestore 문서에 그대로 저장할 수 있도록 브라우저에서 리사이즈+압축 (Storage 미사용, 완전 무료)
 const compressImageToDataUrl = (file: File, maxBytes = 700000): Promise<string> => {
@@ -2327,6 +2342,16 @@ export default function Admin() {
                                                                     <ChevronDown size={14} strokeWidth={3} />
                                                                 </button>
                                                                 <div className="w-px h-4 bg-[#F2F4F6] mx-1" />
+                                                                {item.imageUrl && (
+                                                                    <button
+                                                                        onClick={() => downloadImage(item.imageUrl, `${item.role}_${item.name}`).catch(() => alert("사진을 다운로드하지 못했어요."))}
+                                                                        className="w-7 h-7 flex items-center justify-center text-[#3182F6] hover:bg-[#E8F3FF] rounded-full transition-all"
+                                                                        aria-label="사진 다운로드"
+                                                                        title="사진 다운로드"
+                                                                    >
+                                                                        <Download size={14} />
+                                                                    </button>
+                                                                )}
                                                                 <button onClick={() => startEditLeader(item)} className="w-7 h-7 flex items-center justify-center text-[#8B95A1] hover:bg-[#F2F4F6] rounded-full transition-all">
                                                                     <Edit3 size={14} />
                                                                 </button>
