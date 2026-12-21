@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../firebase'; // 설정파일
 import { doc, onSnapshot, collection, query, orderBy } from "firebase/firestore";
-import { Lock } from 'lucide-react';
+import { Lock, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { defaultWorshipOrder } from '../../hooks/useAdminData';
 import { isExpired } from '../../utils/expiryDate';
@@ -148,12 +148,22 @@ const galleryData = [
     },
 ];
 
+// 주보 이관 안내 — 상단 바만 남기고 화면 전체를 막고 새 주보로 연결
+const MIGRATED_URL = "https://bulletin.stayon-platform.com/view/Gc1NHnQHviY7yUduh0vp0c94ciD3";
+
 export default function Home() {
     // const [activeNewsIndex, setActiveNewsIndex] = useState<number | null>(null);
     const [activeNewsIndex, setActiveNewsIndex] = useState<number[]>([]);
     const [selectedLeader, setSelectedLeader] = useState<number | null>(null);
     const [showToast, setShowToast] = useState(false);
     const [showScrollTop, setShowScrollTop] = useState(false);
+
+    // 이관 안내 중에는 뒤쪽 화면 스크롤 막기
+    useEffect(() => {
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = prev; };
+    }, []);
     const [activeSection, setActiveSection] = useState('home');
     const [bulletin, setBulletin] = useState<any>(null);
     const [leaders, setLeaders] = useState<{ id: string; role: string; name: string; phone: string; imageUrl: string }[]>([]);
@@ -344,6 +354,26 @@ export default function Home() {
             {isExpanding && (
                 <div className="animate-expand-route fixed inset-0 z-[100] pointer-events-none" />
             )}
+
+            {/* 🔴 이관 안내 오버레이: 상단 바(h-16) 아래 전체를 덮어 비활성화 */}
+            <div className="fixed inset-x-0 top-16 bottom-0 z-[60] bg-[#4A3528]/55 backdrop-blur-[3px] flex items-center justify-center px-6">
+                <div className="w-full max-w-[340px] bg-white rounded-[28px] p-7 text-center shadow-2xl font-[Arita_Dotum_KR]">
+                    <p className="text-[13px] font-bold text-[#8B7466] mb-2">안내</p>
+                    <h2 className="text-[20px] font-black text-[#4A3528] leading-snug mb-3">
+                        온라인 주보가<br />새로운 곳으로 이관되었어요
+                    </h2>
+                    <p className="text-[14px] text-[#6B5B50] leading-relaxed mb-6">
+                        아래 버튼을 누르면<br />새 주보로 바로 이동합니다.
+                    </p>
+                    <a
+                        href={MIGRATED_URL}
+                        className="w-full h-[52px] rounded-[16px] bg-[#8B7466] hover:bg-[#7A6458] text-white font-black text-[16px] flex items-center justify-center gap-2 active:scale-[0.97] transition-all shadow-lg"
+                    >
+                        새 주보 보러 가기
+                        <ArrowRight size={18} strokeWidth={2.5} />
+                    </a>
+                </div>
+            </div>
 
             {/* Header */}
             <header className="sticky top-0 z-50 bg-[#8B7466] shadow-md w-full">
