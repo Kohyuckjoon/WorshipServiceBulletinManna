@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { describeSunday, parseYmd, toYmd, latestSunday } from "../../utils/attendanceHwpx";
 
-// 출석부용 날짜 선택 — 주보 발행일 캘린더와 같은 플로팅 레이어 스타일, 주일만 선택 가능
+// 출석부용 날짜 선택 — 주보 발행일 캘린더와 같은 플로팅 레이어 스타일
+// 모든 날짜 선택 가능, 주일은 빨간색 + N주 표시. 좌우 화살표는 이전/다음 주일로 이동
 export default function SundayPicker({ value, onChange }: { value: string; onChange: (ymd: string) => void }) {
     const [open, setOpen] = useState(false);
     const [viewDate, setViewDate] = useState(() => parseYmd(value));
@@ -25,9 +26,12 @@ export default function SundayPicker({ value, onChange }: { value: string; onCha
         setOpen(!open);
     };
 
+    // 이전/다음 주일로 이동 (평일을 보고 있으면 가장 가까운 앞/뒤 주일)
     const moveWeek = (delta: number) => {
         const date = parseYmd(value);
-        date.setDate(date.getDate() + delta * 7);
+        const day = date.getDay();
+        if (delta < 0) date.setDate(date.getDate() - (day === 0 ? 7 : day));
+        else date.setDate(date.getDate() + (7 - day));
         onChange(toYmd(date));
     };
 
@@ -94,14 +98,15 @@ export default function SundayPicker({ value, onChange }: { value: string; onCha
                             return (
                                 <button
                                     key={idx}
-                                    disabled={!isSunday}
                                     onClick={() => { onChange(ymd); setOpen(false); }}
                                     className={`relative h-11 flex flex-col items-center justify-center rounded-[14px] text-[14px] font-bold transition-all
                                         ${isSelected
                                             ? "bg-[#3182F6] text-white shadow-lg shadow-blue-200"
                                             : isSunday
-                                                ? "text-[#F04452] bg-[#FFF5F6] hover:bg-[#FFE8EB] cursor-pointer"
-                                                : "text-[#D1D8E0] cursor-default"}`}
+                                                ? "text-[#F04452] bg-[#FFF5F6] hover:bg-[#FFE8EB]"
+                                                : day.getDay() === 6
+                                                    ? "text-[#3182F6] hover:bg-[#F2F4F6]"
+                                                    : "text-[#333D4B] hover:bg-[#F2F4F6]"}`}
                                 >
                                     <span className="leading-none">{day.getDate()}</span>
                                     {isSunday && (
@@ -116,7 +121,12 @@ export default function SundayPicker({ value, onChange }: { value: string; onCha
                     </div>
 
                     <div className="flex justify-between items-center mt-3 pt-3 border-t border-[#F2F4F6]">
-                        <span className="text-[11px] font-bold text-[#8B95A1]">주일만 선택할 수 있어요</span>
+                        <button
+                            onClick={() => { onChange(today); setOpen(false); }}
+                            className="text-[13px] font-black text-[#4E5968] px-3 py-1.5 rounded-full hover:bg-[#F2F4F6] transition-colors"
+                        >
+                            오늘
+                        </button>
                         <button
                             onClick={() => { onChange(thisSunday); setOpen(false); }}
                             className="text-[13px] font-black text-[#3182F6] px-3 py-1.5 rounded-full hover:bg-[#E8F3FF] transition-colors"

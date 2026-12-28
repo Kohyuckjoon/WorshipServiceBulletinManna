@@ -73,19 +73,64 @@ export const latestSunday = (from = new Date()): string => {
     return toYmd(date);
 };
 
-/** "2026년 11월 1주 주일" 같은 설명. 주일이 아니면 null 대신 안내 문구 반환 */
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** 해당 월의 모든 날짜 목록 */
+export const daysOfMonth = (year: number, monthIndex: number): string[] => {
+    const count = new Date(year, monthIndex + 1, 0).getDate();
+    return Array.from({ length: count }, (_, i) => toYmd(new Date(year, monthIndex, i + 1)));
+};
+
+/** "2026년 11월 1주 주일" / 주일이 아니면 "2026년 12월 25일 (금)" */
 export const describeSunday = (ymd: string): { isSunday: boolean; label: string; weekIndex: number } => {
     const date = parseYmd(ymd);
     const sundays = sundaysOfMonth(date.getFullYear(), date.getMonth());
     const weekIndex = sundays.indexOf(ymd);
     if (weekIndex < 0) {
-        return { isSunday: false, label: `${date.getMonth() + 1}월 ${date.getDate()}일 (주일이 아니에요)`, weekIndex: -1 };
+        return {
+            isSunday: false,
+            label: `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일 (${WEEKDAYS[date.getDay()]})`,
+            weekIndex: -1,
+        };
     }
     return {
         isSunday: true,
         label: `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${weekIndex + 1}주 주일`,
         weekIndex,
     };
+};
+
+const hasAnyRecord = (day: Record<string, string[]> | undefined) =>
+    !!day && Object.values(day).some((services) => services && services.length > 0);
+
+/**
+ * hwpx 표의 날짜 칸(최대 5칸)에 들어갈 날짜.
+ * 그 달의 주일 + 출석 기록이 있는 다른 날짜 + 선택한 날짜를 날짜순으로.
+ * 5칸을 넘으면 기록 없는 주일부터 빼고, 그래도 넘으면 가장 이른 날짜부터 뺀다(dropped).
+ */
+export const attendanceColumns = (selectedDate: string, records: AttendanceRecords) => {
+    const selected = parseYmd(selectedDate);
+    const prefix = selectedDate.slice(0, 8); // "YYYY-MM-"
+    const recorded = Object.keys(records).filter((d) => d.startsWith(prefix) && hasAnyRecord(records[d]));
+    const dates = [...new Set([...sundaysOfMonth(selected.getFullYear(), selected.getMonth()), ...recorded, selectedDate])].sort();
+    const keep = (d: string) => d === selectedDate || hasAnyRecord(records[d]);
+    for (let i = dates.length - 1; i >= 0 && dates.length > WEEK_COUNT; i--) {
+        if (!keep(dates[i])) dates.splice(i, 1);
+    }
+    const dropped: string[] = [];
+    while (dates.length > WEEK_COUNT) {
+        const index = dates.findIndex((d) => d !== selectedDate);
+        dropped.push(...dates.splice(index, 1));
+    }
+    return { dates, dropped };
+};
+
+/** 표 헤더: 주일은 "N주(M/D)", 다른 날은 "M/D(요일)" */
+const columnHeader = (ymd: string) => {
+    const date = parseYmd(ymd);
+    const info = describeSunday(ymd);
+    const md = `${date.getMonth() + 1}/${date.getDate()}`;
+    return info.isSunday ? `${info.weekIndex + 1}주(${md})` : `${md}(${WEEKDAYS[date.getDay()]})`;
 };
 
 /** 출석률 표시: 50 → "50%", 49.2537 → "49.25%" */
@@ -395,7 +440,7 @@ export const generateAttendanceHwpx = (template: Uint8Array, options: GenerateOp
     const { files, doc, table } = openTemplate(template, env);
     const { members, records, selectedDate } = options;
     const selected = parseYmd(selectedDate);
-    const sundays = sundaysOfMonth(selected.getFullYear(), selected.getMonth());
+    const { dates: columns } = attendanceColumns(selectedDate, records);
 
     // 1) 자리 계산: 부족하면 통계 칸 바로 위에 행을 추가 (왼쪽·오른쪽 블록이 한 줄씩 늘어남)
     const sequence = buildSequence(members);
@@ -416,12 +461,11 @@ export const generateAttendanceHwpx = (template: Uint8Array, options: GenerateOp
     const mmdd = `${pad2(selected.getMonth() + 1)}${pad2(selected.getDate())}`;
     table.set(0, 0, title.replace(/^\d{4}/, String(selected.getFullYear())).replace(/\(\d{3,4}\)\s*$/, `(${mmdd})`));
 
-    // 3) 헤더: N주(M/D)
+    // 3) 헤더: 주일은 N주(M/D), 다른 날은 M/D(요일)
     for (const base of [0, BLOCK_COLS]) {
         for (let week = 0; week < WEEK_COUNT; week++) {
-            const ymd = sundays[week];
-            const date = ymd ? parseYmd(ymd) : null;
-            table.set(base + 2 + week, 1, date ? `${week + 1}주(${date.getMonth() + 1}/${date.getDate()})` : "");
+            const ymd = columns[week];
+            table.set(base + 2 + week, 1, ymd ? columnHeader(ymd) : "");
         }
     }
 
@@ -439,7 +483,7 @@ export const generateAttendanceHwpx = (template: Uint8Array, options: GenerateOp
             table.set(base, row, item.showGroup ? item.member.group : "");
             table.set(base + 1, row, item.member.name);
             for (let week = 0; week < WEEK_COUNT; week++) {
-                const ymd = sundays[week];
+                const ymd = columns[week];
                 table.set(base + 2 + week, row, ymd ? markFor(records[ymd]?.[item.member.id]) : "");
             }
             table.set(base + 7, row, item.member.note ?? "");

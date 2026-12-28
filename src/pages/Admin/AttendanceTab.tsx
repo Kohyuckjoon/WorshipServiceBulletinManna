@@ -10,7 +10,7 @@ import { db } from "../../firebase";
 import SundayPicker from "./SundayPicker";
 import {
     SERVICE_TYPES, type ServiceType, type AttendanceRecords, type HwpxMember,
-    latestSunday, describeSunday, parseYmd, sundaysOfMonth, computeStats,
+    latestSunday, describeSunday, parseYmd, daysOfMonth, attendanceColumns, computeStats,
     parseAttendanceTemplate, generateAttendanceHwpx, attendanceFileName, bytesToBase64, base64ToBytes,
 } from "../../utils/attendanceHwpx";
 import {
@@ -494,10 +494,20 @@ function AttendanceContent({ uid, dialog, onLock, onExpired }: {
         setBusy("download");
         try {
             const date = parseYmd(selectedDate);
-            const sundays = sundaysOfMonth(date.getFullYear(), date.getMonth());
+            const days = daysOfMonth(date.getFullYear(), date.getMonth());
             const records: AttendanceRecords = {};
-            const snaps = await Promise.all(sundays.map((d) => getDoc(doc(db, RECORDS, d))));
-            snaps.forEach((snap, i) => { records[sundays[i]] = (snap.data()?.entries as Record<string, string[]>) ?? {}; });
+            const snaps = await Promise.all(days.map((d) => getDoc(doc(db, RECORDS, d))));
+            snaps.forEach((snap, i) => { if (snap.exists()) records[days[i]] = (snap.data()?.entries as Record<string, string[]>) ?? {}; });
+
+            const { dropped } = attendanceColumns(selectedDate, records);
+            if (dropped.length > 0) {
+                const ok = await showConfirm({
+                    title: "날짜 칸이 부족해요",
+                    message: `출석부 양식에는 한 달에 날짜 칸이 5개뿐이에요.\n아래 날짜는 파일에서 빠져요.\n\n${dropped.map((d) => describeSunday(d).label).join("\n")}`,
+                    confirmText: "그래도 받기",
+                });
+                if (!ok) return;
+            }
 
             const bytes = generateAttendanceHwpx(base64ToBytes(template.data), {
                 members: members.map(({ id, name, group, note }) => ({ id, name, group, note })),
@@ -720,7 +730,7 @@ function AttendanceContent({ uid, dialog, onLock, onExpired }: {
                         <SectionTitle>출석부 파일 받기</SectionTitle>
                         {datePicker}
                         <p className="text-[12px] font-bold text-[#8B95A1] my-2 px-1 leading-relaxed">
-                            선택한 날짜가 속한 달의 모든 주일 출석이 표에 채워지고, 오른쪽 아래 통계 칸은 <b>{sundayInfo.label}</b> 기준으로 계산돼요.
+                            선택한 날짜가 속한 달의 주일과 출석을 기록한 날짜(최대 5칸)가 표에 채워지고, 오른쪽 아래 통계 칸은 <b>{sundayInfo.label}</b> 기준으로 계산돼요.
                         </p>
                         <button onClick={handleDownload} disabled={!template || members.length === 0 || busy === "download"} className={primaryButton}>
                             <Download size={18} strokeWidth={3} />
